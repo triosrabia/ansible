@@ -1,0 +1,63 @@
+---
+- name: Deploy LAMP on Ubuntu hosts
+  hosts: ubuntu
+  become: yes
+  become_method: sudo
+
+  vars:
+    user: bob
+
+  pre_tasks:
+  - name: Update apt repository cache, if necessary
+    apt: update_cache=yes cache_valid_time=3600
+
+  handlers:
+  - name: restart apache
+    service: name=apache2 state=restarted
+
+  tasks:
+  - name: Install LAMP packages
+    apt:
+      state: present
+      name:
+      - apache2
+      - mariadb-server
+      - mariadb-client
+      - php
+
+  - name: Disable the firewall
+    service: name=ufw state=stopped
+
+  - name: Start Apache and MariaDB
+    service: "name={{ item }} state=started enabled=yes"
+    with_items:
+    - apache2
+    - mariadb
+
+  - name: Enable Apache userdir module for home directory hosting
+    apache2_module: name=userdir state=present
+    notify: restart apache
+
+  - name: Add user "{{ user }}"
+    user:
+      name: "{{ user }}"
+      group: sys
+
+  - name: Set permissions on the home  directory for "{{ user }}"
+    file:
+      path: "/home/{{ user }}"
+      mode: '0755'
+
+  - name: Create the public_html directory for "{{ user }}"
+    file:
+      path: "/home/{{ user }}/public_html"
+      state: directory
+      mode: '0755'
+
+  - name: Upload sample index.html to public_html
+    copy:
+      src: ./index.html
+      dest: "/home/{{ user }}/public_html"
+      owner: "{{user}}"
+      group: 'sys'
+      mode: '0644'
